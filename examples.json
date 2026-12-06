@@ -1,0 +1,20 @@
+{
+  "CTK": {
+    "video": "group2A/videos/G2A-Anon-CTK-S1-Brest-034.mp4",
+    "id": "2A_CTK_S1_034_G2A-BP-CTK-S1-Brest-034",
+    "group": "2A",
+    "candidatas": 16
+  },
+  "ELK": {
+    "video": "group2A/videos/G2A-Anon-ELK-S1-Roscoff-071.mp4",
+    "id": "2A_ELK_S1_071_G2A-BP-ELK-S1-Roscoff-071",
+    "group": "2A",
+    "candidatas": 3
+  },
+  "RTK": {
+    "video": "group2A/videos/G2A-Anon-RTK-S1-Roscoff-072.mp4",
+    "id": "2A_RTK_S1_072_G2A-BP-RTK-S1-Roscoff-072",
+    "group": "2A",
+    "candidatas": 15
+  }
+}

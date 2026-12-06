@@ -1,0 +1,19 @@
+# ambiente
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+
+# dados e arquivos gerados (nao vao para o Git)
+KERAAL_DATA/
+manifest.csv
+recs_compact.pkl
+z_compact.pkl
+*.zip
+
+# modelo de pose baixado por script
+models/
+*.task
+
+# treinos (compartilhar por Drive ou liberar abaixo)
+runs/
