@@ -15,5 +15,11 @@ z_compact.pkl
 models/
 *.task
 
+# pesos do YOLO (Ultralytics baixa na raiz, ex.: yolo11n-pose.pt, yolo11n-cls.pt)
+*.pt
+
 # treinos (compartilhar por Drive ou liberar abaixo)
 runs/
+
+# REHAB26-ViewAngles (CC BY-NC 4.0: nao publicar os dados)
+REHAB26_DATA/
