@@ -1,7 +1,7 @@
 """Recorta, de cada repetição e câmera, o quadro de pico do movimento (escolhido pelo esqueleto MediaPipe) em volta
 do corpo e salva como JPEG. Roda no computador que tem os vídeos; os recortes (alguns MB) podem ser enviados depois.
 
-  python scripts/rehab26_yolo_crops.py --root REHAB26_DATA --videos REHAB26_DATA/videos --aspect 1.78 --out REHAB26_DATA/crops
+  python scripts/rehab26_yolo_crops.py --root REHAB26_DATA --videos REHAB26_DATA/videos --aspect 0.5625 --out REHAB26_DATA/crops
 
 Arquivos: <out>/<video_id>_cam<c>_o<orientação>_r<rep>.jpg (224x224). Os vídeos do dataset mostram rostos:
 não publique os recortes (licença CC BY-NC 4.0 e privacidade).
@@ -47,7 +47,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True, help="pasta com Segmentation*.csv e jointSequences-mediapipe")
     ap.add_argument("--videos", required=True, help="pasta com os vídeos extraídos de videos.zip")
-    ap.add_argument("--aspect", type=float, default=1.78)
+    ap.add_argument("--aspect", type=float, default=0.5625)
     ap.add_argument("--out", required=True)
     ap.add_argument("--margin", type=float, default=0.15)
     ap.add_argument("--size", type=int, default=224)

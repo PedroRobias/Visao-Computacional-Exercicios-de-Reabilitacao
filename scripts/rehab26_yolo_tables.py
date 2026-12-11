@@ -6,8 +6,8 @@
   --kind yolo-embed      embeddings do YOLO de classificação sobre o recorte do quadro de pico (rehab26_yolo_embed.py)
 
 Exemplos:
-  python scripts/rehab26_yolo_tables.py --kind coco-mediapipe --root REHAB26_DATA --aspect 1.78 --out runs/yolo/t_coco_mp.npz
-  python scripts/rehab26_yolo_tables.py --kind coco-yolo --root REHAB26_DATA --yolo-dir REHAB26_DATA/yolo_pose --aspect 1.78 --out runs/yolo/t_coco_yolo.npz
+  python scripts/rehab26_yolo_tables.py --kind coco-mediapipe --root REHAB26_DATA --aspect 0.5625 --out runs/yolo/t_coco_mp.npz
+  python scripts/rehab26_yolo_tables.py --kind coco-yolo --root REHAB26_DATA --yolo-dir REHAB26_DATA/yolo_pose --aspect 0.5625 --out runs/yolo/t_coco_yolo.npz
   python scripts/rehab26_yolo_tables.py --kind yolo-embed --root REHAB26_DATA --emb runs/yolo/emb.npz --out runs/yolo/t_embed.npz
 """
 import argparse
@@ -35,7 +35,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", required=True, choices=["coco-mediapipe", "peak-mediapipe", "coco-yolo", "yolo-embed"])
     ap.add_argument("--root", required=True)
-    ap.add_argument("--aspect", type=float, default=1.78)
+    ap.add_argument("--aspect", type=float, default=0.5625)
     ap.add_argument("--yolo-dir")
     ap.add_argument("--emb")
     ap.add_argument("--out", required=True)

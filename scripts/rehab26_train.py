@@ -37,7 +37,7 @@ def main():
     ap.add_argument("--csv", help="caminho do Segmentation.csv (padrão: procura em --root)")
     ap.add_argument("--error-types", help="caminho do Error_types.csv (opcional; só dá nomes aos códigos)")
     ap.add_argument("--source", choices=["2d", "3d"], default="2d", help="arquivos *_2d.npy ou *_3d.npy")
-    ap.add_argument("--aspect", type=float, default=1.0,
+    ap.add_argument("--aspect", type=float, default=0.5625,
                     help="largura/altura do vídeo, só para --source 2d com coordenadas normalizadas")
     ap.add_argument("--cams", type=int, nargs="+", default=list(CAMERAS), choices=list(CAMERAS))
     ap.add_argument("--max-view-angle", type=float, default=None,

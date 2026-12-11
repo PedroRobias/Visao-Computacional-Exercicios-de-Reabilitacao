@@ -18,11 +18,11 @@ MediaPipe com duas formas de usar o YOLO (Ultralytics). Não altera `keraal/` ne
 ## Passo a passo (depois de baixar `videos.zip` do Zenodo 23018128 e extrair em `REHAB26_DATA/videos`)
 ```
 pip install ultralytics opencv-python scikit-learn
-python scripts/rehab26_yolo_crops.py --root REHAB26_DATA --videos REHAB26_DATA/videos --aspect 1.78 --out REHAB26_DATA/crops
+python scripts/rehab26_yolo_crops.py --root REHAB26_DATA --videos REHAB26_DATA/videos --aspect 0.5625 --out REHAB26_DATA/crops
 python scripts/rehab26_yolo_embed.py --crops REHAB26_DATA/crops --model yolo11n-cls.pt --out runs/yolo/emb.npz
 python scripts/rehab26_yolo_tables.py --kind yolo-embed --root REHAB26_DATA --emb runs/yolo/emb.npz --out runs/yolo/t_embed.npz
 python scripts/rehab26_yolo_pose.py --root REHAB26_DATA --videos REHAB26_DATA/videos --out REHAB26_DATA/yolo_pose --stride 2
-python scripts/rehab26_yolo_tables.py --kind coco-yolo --root REHAB26_DATA --yolo-dir REHAB26_DATA/yolo_pose --aspect 1.78 --out runs/yolo/t_coco_yolo.npz
+python scripts/rehab26_yolo_tables.py --kind coco-yolo --root REHAB26_DATA --yolo-dir REHAB26_DATA/yolo_pose --aspect 0.5625 --out runs/yolo/t_coco_yolo.npz
 python scripts/rehab26_yolo_eval.py --table runs/yolo/t_embed.npz --K 1 3
 ```
 Controles (já funcionam só com os esqueletos): `--kind coco-mediapipe` (mesmos 17 pontos, vindos do MediaPipe) e
