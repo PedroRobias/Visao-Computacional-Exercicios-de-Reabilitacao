@@ -49,6 +49,9 @@ def main():
     ap.add_argument("--folds", default="all", help="'all' ou o nº de folds a rodar (ex.: 1 para um teste rápido)")
     ap.add_argument("--test-person", help="roda um único fold com esta pessoa no teste")
     ap.add_argument("--val-person", help="pessoa da validação do fold único")
+    ap.add_argument("--thr-mode", default="fixed", choices=["fixed", "exercise", "global"],
+                    help="fixed: limiar 0,5 (padrão); exercise: um limiar por exercício, escolhido na validação; "
+                         "global: um limiar único escolhido na validação (comportamento antigo)")
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -89,7 +92,7 @@ def main():
     res, _ = run_experiment(
         samples, vocab, model_name=a.model, mode=a.mode, folds=a.folds, test_person=a.test_person,
         val_person=a.val_person, out_dir=out_dir, device=device, args=vars(a), seq_len=a.seq_len,
-        epochs=a.epochs, batch=a.batch, lr=a.lr, patience=a.patience, seed=a.seed)
+        epochs=a.epochs, batch=a.batch, lr=a.lr, patience=a.patience, seed=a.seed, thr_mode=a.thr_mode)
     print("\n" + format_report(res))
     print(f"\nSalvo em: {out_dir}  (metrics.json, predictions.npz, model_last_fold.pt)")
     print("Limiar escolhido na validação de cada fold; a pessoa de teste nunca entra no treino nem na validação.")

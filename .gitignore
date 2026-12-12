@@ -23,3 +23,10 @@ runs/
 
 # REHAB26-ViewAngles (CC BY-NC 4.0: nao publicar os dados)
 REHAB26_DATA/
+
+# modo ao vivo do REHAB26 (em desenvolvimento; nao entra no repositorio por enquanto)
+scripts/rehab26_live.py
+scripts/rehab26_make_reference.py
+rehab26/live_engine.py
+rehab26/reference.py
+examples_rehab26.json

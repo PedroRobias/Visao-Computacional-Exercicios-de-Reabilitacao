@@ -1,101 +1,222 @@
-# KERAAL Coach — feedback ao vivo de exercícios de reabilitação lombar
+# Avaliação de exercícios de reabilitação com visão computacional (REHAB26)
 
-Projeto da disciplina **Aprendizado Profundo** (UFRN). O sistema compara, em tempo real, a execução de um exercício
-capturada pela webcam com a base **KERAAL** (pacientes com dor lombar) e indica **se** a execução está incorreta e
-**em que região do corpo** (braço esquerdo, braço direito ou coluna).
+Projeto da disciplina **Aprendizado Profundo** (UFRN). O projeto avalia, a partir de vídeos gravados, a execução de
+exercícios de reabilitação: indica se cada repetição está **correta ou incorreta** e **qual erro** ocorreu. Estuda
+também o efeito do **ângulo da câmera** e compara três formas de extrair informação do vídeo: esqueleto do MediaPipe,
+esqueleto do YOLO-pose e imagem processada por um YOLO de classificação.
 
-Exercícios (siglas dos arquivos do KERAAL; correspondência inferida dos nomes dos exercícios do artigo):
+O dataset é o **REHAB26-ViewAngles** (Zenodo, registro 23018128, CC BY-NC 4.0). O projeto partiu de uma primeira
+tentativa com o dataset KERAAL (dor lombar). O pacote `keraal/` foi mantido como base de código, mas os dados e os
+scripts do KERAAL não são necessários para rodar o REHAB26.
 
-| Sigla | Exercício | Erros anotados (artigo) |
-|---|---|---|
-| CTK | Esconder o rosto (respiratório, braços a 90°) | braços pouco elevados / pouco abertos |
-| ELK | Alongamento lateral do tronco | braço oposto fora do corpo, tronco pouco inclinado, braço de cima não dobrado |
-| RTK | Rotação do tronco | braços pouco elevados, rotação insuficiente, tronco inclinado para o lado |
+## Dataset
+
+- 5 pessoas, 3 exercícios e 1.665 repetições (832 corretas e 833 incorretas).
+- Exercícios: abdução do braço (ABD), agachamento (SQT) e extensão do ombro (EXT), com 5 erros anotados por exercício.
+- 3 câmeras sincronizadas e orientações da pessoa de 0° a 90°. Cada repetição vista por uma câmera é uma amostra:
+  4.995 amostras no total. Vídeos em retrato (1080×1920, 30 quadros por segundo).
+- Esqueletos MediaPipe em `.npy` (33 pontos por quadro) e `Segmentation.csv` com o primeiro e o último quadro de cada
+  repetição, a nota (1 = correta, 5 = incorreta) e o erro pretendido.
+
+| Exercício | Erros anotados |
+|---|---|
+| ABD | braço fora da linha do corpo, ombro elevado, cabeça inclinada, abdução insuficiente, braço dobrado |
+| SQT | joelhos para dentro, tronco inclinado para o lado, agachamento raso, joelhos à frente dos pés, calcanhares levantados |
+| EXT | tronco inclinado à frente, ombro elevado, rotação do tronco, braço dobrado, braço para o lado |
 
 ## Como funciona
 
-1. **Visão computacional:** MediaPipe BlazePose extrai 33 keypoints por frame; o projeto usa 13 (cabeça, ombros,
-   cotovelos, punhos, quadris, joelhos, tornozelos).
-2. **Características por frame:** posições normalizadas pelo quadril e pelo tamanho do tronco, ângulos do tronco e dos
-   braços, mais o código do exercício (40 canais). Janelas de 64 frames (~2 s).
-3. **Modelo principal:** CNN 1D (~85 mil parâmetros) multitarefa, com duas saídas: "execução incorreta?" e a
-   probabilidade de erro em [braço esquerdo, braço direito, coluna]. Há também uma LSTM como baseline.
-4. **Referência (DTW):** compara a janela com execuções corretas do dataset, por região do corpo, sem usar rótulos de
-   erro. A razão entre a distância e um limiar (percentil 95 de participantes diferentes) acima de 1 indica desvio.
-5. **Ao vivo:** a cada 6 frames a CNN avalia a janela mais recente (com suavização e paciência de 2 decisões). Se
-   dispara o alerta, as regiões com maior probabilidade ficam em vermelho; as razões do DTW aparecem em laranja.
-   Se quase não há movimento, mostra "Sem movimento". Um modelo por exercício, carregado após a escolha.
+1. **Esqueleto:** MediaPipe (33 pontos). São usados 19 pontos: nariz, orelhas, ombros, cotovelos, punhos, quadris,
+   joelhos, tornozelos, calcanhares e pontas dos pés.
+2. **Repetição:** recorte pelo `Segmentation.csv` e normalização pelo comprimento mediano do tronco.
+3. **Características:** 59 por quadro (posições relativas ao quadril e ângulos do tronco, braços e pernas, joelho além
+   do pé, calcanhar levantado). A rede recebe 62 canais, com o exercício em one-hot.
+4. **Modelos:**
+   - **CNN 1D** treinada do zero, sobre a repetição reamostrada para 64 quadros, com duas saídas (repetição
+     incorreta? e qual erro).
+   - **Regressão logística:** 16 pontos no tempo mais mínimo, máximo e média de cada característica, um classificador
+     por exercício e por erro.
+   - **YOLO11 (Ultralytics) pré-treinado e congelado**, usado só como extrator: YOLO-pose (17 pontos COCO por quadro)
+     ou YOLO de classificação (vetor de 256 números do quadro de pico), sempre seguido de regressão logística.
+   - **Referência pessoal (opcional):** subtrai a mediana das primeiras repetições corretas da própria pessoa, no
+     mesmo exercício, câmera e ângulo.
+5. **Avaliação:** sempre deixando uma pessoa de fora (5 rodadas). As 3 câmeras de uma mesma repetição ficam no mesmo
+   conjunto. Limiar de decisão fixo em 0,5.
 
-**Treino.** Rótulos por janela vêm dos trechos de tempo anotados pelos médicos: a janela é "incorreta" se pelo menos
-25% dela cobre um trecho de erro; fora dos trechos vale "correta"; região desconhecida é ignorada na perda do "onde".
-Perda = entropia cruzada binária (incorreta) + 0,5 × entropia cruzada das regiões, AdamW (lr 1e-3), 6 épocas,
-aumento de dados (rotação, escala, ruído, deformação de tempo, deslocamento). A divisão é sempre **por participante**.
+## Instalação (Windows)
 
-## 1. Instalação (Windows)
-Python 3.10–3.12.
+Python 3.10 ou mais novo.
 ```
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python scripts/smoke_test.py        # dados sintéticos; deve terminar com "TUDO OK"
+```
+Para a trilha do YOLO: `pip install ultralytics`. O treino roda na CPU; o `--device` aceita GPU.
+
+## Dados (não estão no repositório)
+
+Do registro 23018128 do Zenodo: `jointSequences-mediapipe.zip`, `Segmentation.csv`, `Error_types.csv`,
+`Segmentation.txt` e `joint_names.txt`. Extraia na pasta `REHAB26_DATA/` (os scripts encontram os `.npy` em qualquer
+subpasta). O `videos.zip` (8,4 GB) só é necessário para a trilha do YOLO. Os vídeos mostram rostos e a licença é
+CC BY-NC 4.0: nem os dados nem os vídeos devem ser publicados.
+
+## Passo a passo
+
+**Esqueleto (CNN e regressão logística)**
+```
+python scripts/rehab26_inspect.py --root REHAB26_DATA                          # confere colunas, contagens e formato
+python scripts/rehab26_train.py --root REHAB26_DATA --run-name cnn_5folds      # CNN 1D, 5 rodadas
+python scripts/rehab26_train.py --root REHAB26_DATA --model logreg --run-name logreg
 ```
 
-## 2. Dataset (não está no repositório)
-Baixe em http://nguyensmai.free.fr/KeraalDataset.html. Para este projeto bastam a modalidade **BlazePose** (JSON) e as
-anotações (`.anvil`) dos grupos 1A, 2A e 3. Coloque em `KERAAL_DATA/` na raiz do projeto:
+| Opção do `rehab26_train.py` | O que faz |
+|---|---|
+| `--model cnn1d` (padrão), `lstm`, `mlp`, `logreg` | modelo |
+| `--mode seq` (padrão) ou `frame` | repetição inteira ou só o quadro de pico |
+| `--source 2d` ou `3d` | conjunto de esqueletos |
+| `--aspect 0.5625` | largura/altura do vídeo (retrato 1080×1920) |
+| `--cams 1 2 3`, `--exercises ABD SQT EXT` | restringe câmeras e exercícios |
+| `--max-view-angle 20` | só amostras com ângulo de vista até 20° |
+| `--folds all` ou `--test-person NOME` | validação cruzada por pessoa ou um único fold |
+| `--thr-mode fixed` (padrão), `exercise`, `global` | limiar 0,5 fixo ou escolhido na validação |
+
+**YOLO** (YOLO-pose, controles com MediaPipe e avaliação com referência pessoal, em uma única rotina)
 ```
-KERAAL_DATA/group1A/blazepose/...  KERAAL_DATA/group1A/annotatorA/...
-KERAAL_DATA/group2A/...            KERAAL_DATA/group3/blazepose/...
+python scripts/rehab26_yolo_rotina.py --cams 3 --stride 4
 ```
-O dataset contém dados de pacientes de um ensaio clínico: não o publique. Licença BSD-2-Clause (cópia em
-`samples/KERAAL_LICENSE.txt`, junto de 3 gravações de exemplo).
+A rotina roda o YOLO-pose nos vídeos, monta as tabelas de características e avalia com 1 e 3 repetições de referência
+e sem referência, incluindo o controle com os mesmos 17 pontos vindos do MediaPipe. O resultado fica em
+`runs/yolo/rotina_<câmeras>_s<stride>.txt`. Com `--skip-pose`, a rotina reaproveita o YOLO-pose já calculado.
 
-## 3. Passo a passo
+Embedding do YOLO de classificação:
 ```
-python scripts/build_manifest.py --root KERAAL_DATA --out manifest.csv
-python scripts/train.py --manifest manifest.csv --root KERAAL_DATA --run-name final_ctk --exercises CTK --exclude-groups 3
-python scripts/train.py --manifest manifest.csv --root KERAAL_DATA --run-name final_rtk --exercises RTK --exclude-groups 3
-python scripts/train.py --manifest manifest.csv --root KERAAL_DATA --run-name final_elk --exercises ELK --exclude-groups 3
-python scripts/pick_examples.py --manifest manifest.csv --root KERAAL_DATA     # vídeos de exemplo
-python scripts/download_pose_model.py                                           # modelo do MediaPipe (1x)
-python scripts/live.py                                                          # webcam; pergunta o exercício
+python scripts/rehab26_yolo_crops.py --root REHAB26_DATA --videos REHAB26_DATA/videos --aspect 0.5625 --out REHAB26_DATA/crops
+python scripts/rehab26_yolo_embed.py --crops REHAB26_DATA/crops --model yolo11n-cls.pt --out runs/yolo/emb.npz
+python scripts/rehab26_yolo_tables.py --kind yolo-embed --root REHAB26_DATA --emb runs/yolo/emb.npz --out runs/yolo/t_embed.npz
+python scripts/rehab26_yolo_eval.py --table runs/yolo/t_embed.npz --K 1 3
 ```
-- `--exclude-groups 3` treina só com pacientes e saudáveis anotados (1A e 2A). O grupo 3 (profissionais simulando erros)
-  não transferiu bem para pacientes nos testes.
-- O `train.py` imprime as métricas no conjunto de teste (participantes não vistos). Não reavalie um modelo com
-  `evaluate.py` usando participantes do treino: o resultado seria otimista.
-- Opções do `live.py`: `--exercise CTK` (sem perguntar), `--no-example`, `--no-ref` (sem DTW), `--idle-thr`,
-  `--video arquivo.mp4`, `--replay samples/G3-BP-CTK-P1T1-Unknown-C-0.json --replay-aspect 1.7647` (sem câmera),
-  `--log saida.csv`, `--save saida.mp4`.
-- Teclas: `1/2/3` troca o exercício, `v` vídeo de exemplo, `r` reinicia, `m` espelha, `q`/`ESC` sai.
+O `rehab26_yolo_tables.py` também monta as tabelas `coco-mediapipe` e `peak-mediapipe` (`--kind`). Para comparar
+tabelas no mesmo conjunto de amostras, use `--only-keys-of outra_tabela.npz`.
 
-## 4. Resultados
-AUC em **participantes não vistos** (CNN, treino só com 1A+2A, validação cruzada de 3 grupos por participante, média de
-3 sementes). Janela = trecho de 2 s; gravação = média das janelas do vídeo.
+## Métricas e saídas
 
-| Exercício | AUC por janela | AUC por gravação |
-|---|---|---|
-| CTK | ~0,65 | ~0,78 |
-| RTK | ~0,68 | ~0,78 (varia de 0,68 a 0,85 entre sementes) |
-| ELK | ~0,49 | ~0,47 (no acaso) |
+- **Detecção:** AUC, acurácia balanceada, *detectados* (proporção dos erros que foram marcados como erro) e *boas
+  intactas* (proporção das repetições corretas que não foram acusadas). As duas taxas devem ser lidas juntas: um
+  modelo sensível demais acerta os erros e acusa muitas repetições corretas.
+- **Nomear o erro:** entre as repetições realmente incorretas, o erro de maior probabilidade (só entre os 5 códigos do
+  exercício) é o pretendido? O acaso é 20%. O AUC por código de erro fica em `metrics.json`.
+- **Saídas:** em `runs/rehab26_<nome>/` (a pasta `runs/` é ignorada pelo Git): `metrics.json`, `predictions.npz` (previsões de
+  todas as amostras de teste) e `model_last_fold.pt` (pesos do último fold, só para inspeção; as métricas vêm de todos os folds).
+  O relatório agrupa o resultado geral, por exercício, por ângulo de vista, por câmera e por pessoa, e com as 3 câmeras
+  fundidas (média das probabilidades).
 
-- **Erros simulados (grupo 3):** AUC 0,93–0,98 no CTK, mas o treino com o grupo 3 não transfere para pacientes (0,45–0,57).
-- **Localização do erro (só no RTK dá para medir):** braços, DTW 0,80–0,86 e CNN 0,64–0,74; coluna, ambos próximos do
-  acaso. No CTK todos os erros anotados são nos braços e no ELK 95% são na coluna, então não há o que localizar.
-- A acurácia simples engana: por janela só 18–27% são de erro. Compare sempre com a linha de base "classe mais comum".
-- **Testado sem ganho consistente:** GRU, LSTM, Transformer, gradient clipping, ajuste fino a partir do grupo 3,
-  espelhamento, erros sintéticos, características de velocidade, autoencoder só com execuções corretas, profundidade (z)
-  e CNN por região. O ruído entre sementes (~0,04) é do tamanho dos efeitos.
+## Resultados
 
-## 5. Limitações
-- **Poucos dados anotados:** cerca de 10 participantes por exercício; a concordância entre anotadores é moderada
-  (κ ≈ 0,63).
-- **ELK não foi aprendido** e o "onde" só é mensurável no RTK. Os rótulos de região quase nunca separam esquerdo e direito.
-- **Domínio:** o KERAAL foi gravado com Kinect e câmera fixa; a webcam de notebook muda ângulo e enquadramento. Fique de
-  corpo inteiro e de frente. O limiar de "Sem movimento" (0,04) é uma estimativa e pode precisar de ajuste.
-- **Não é dispositivo médico.**
+Todos os valores são de **pessoas não vistas** (uma pessoa de fora por vez), limiar 0,5 e uma única semente.
+
+### CNN 1D e regressão logística (3 câmeras, 4.995 amostras)
+
+| Modelo | AUC geral | AUC médio por exercício | Acurácia balanceada | Nome do erro (acaso 20%) | AUC, 3 câmeras fundidas |
+|---|---|---|---|---|---|
+| CNN 1D | 0,719 | 0,727 | 0,670 | 31% | 0,754 |
+| Regressão logística | 0,790 | 0,793 | 0,696 | 67% | 0,818 |
+
+| AUC | ABD | EXT | SQT | P1 | P2 | P3 | P4 | P5 |
+|---|---|---|---|---|---|---|---|---|
+| CNN 1D | 0,696 | 0,815 | 0,670 | 0,780 | 0,837 | 0,717 | 0,683 | 0,627 |
+| Regressão logística | 0,769 | 0,843 | 0,768 | 0,764 | 0,883 | 0,815 | 0,861 | 0,702 |
+
+(P1 a P5 são as cinco pessoas em ordem alfabética.)
+
+| AUC por ângulo de vista | 0° a 15° | 15° a 30° | 30° a 60° | 60° a 90° |
+|---|---|---|---|---|
+| CNN 1D | 0,658 | 0,680 | 0,755 | 0,761 |
+| Regressão logística | 0,770 | 0,786 | 0,829 | 0,757 |
+
+- Com 3 pessoas no treino de cada rodada, o modelo simples superou a CNN treinada do zero. Em 3 das 5 rodadas o melhor ponto da
+  CNN foi entre as épocas 1 e 4, e a validação de uma única pessoa é pouco confiável.
+- Erros mais fáceis para a regressão logística (AUC): tronco à frente na extensão (0,99), calcanhares levantados
+  (0,96) e agachamento raso (0,96). Mais difíceis: braço fora da linha do corpo na abdução (0,72) e tronco inclinado
+  para o lado no agachamento (0,73).
+- Escolher o limiar por exercício na validação piorou o resultado (acurácia balanceada 0,625 contra 0,670 com 0,5
+  fixo), por isso o padrão é 0,5.
+
+### Referência pessoal e YOLO (regressão logística multiclasse)
+
+AUC com as 3 câmeras:
+
+| Entrada | Sem referência | 1 repetição | 3 repetições |
+|---|---|---|---|
+| MediaPipe, sequência de 17 pontos | 0,811 | 0,921 | 0,929 |
+| MediaPipe, 1 quadro (59 características) | 0,748 | 0,906 | 0,908 |
+| YOLO, imagem do quadro de pico | 0,657 | 0,765 | 0,754 |
+
+Câmera 3, mesmas 1.665 amostras (YOLO-pose rodado em 1 a cada 4 quadros):
+
+| Entrada | Referência | n (% erros) | AUC | Detectados | Boas intactas | F1 (erro) | F1 (50% de erros) | F1 macro | Nome rígido | Nome brando |
+|---|---|---|---|---|---|---|---|---|---|---|
+| YOLO-pose | nenhuma | 1665 (50%) | 0,811 | 88% | 51% | 0,743 | 0,743 | 0,686 | 54% | 61% |
+| YOLO-pose | 1 repetição | 1500 (56%) | 0,950 | 89% | 91% | 0,909 | 0,901 | 0,901 | 64% | 72% |
+| YOLO-pose | 3 repetições | 1170 (71%) | 0,952 | 90% | 88% | 0,926 | 0,894 | 0,879 | 66% | 73% |
+| MediaPipe | nenhuma | 1665 (50%) | 0,864 | 88% | 61% | 0,778 | 0,778 | 0,744 | 63% | 69% |
+| MediaPipe | 1 repetição | 1500 (56%) | 0,949 | 88% | 92% | 0,907 | 0,900 | 0,900 | 68% | 77% |
+| MediaPipe | 3 repetições | 1170 (71%) | 0,954 | 90% | 87% | 0,922 | 0,887 | 0,872 | 70% | 77% |
+
+- **F1 macro:** média do F1 da classe "erro" e do F1 da classe "correta".
+- **Nome rígido:** a repetição incorreta precisa ser detectada e o erro de maior probabilidade precisa ser o
+  pretendido. **Nome brando:** o erro de maior probabilidade é qualquer um dos erros anotados na repetição, sem exigir
+  detecção. O acaso é 20%.
+- As repetições usadas como referência saem do teste, então o n e a proporção de erros mudam. Só o AUC é comparável
+  entre as linhas com e sem referência.
+
+Conclusões:
+- Uma ou mais repetições corretas da própria pessoa são o maior ganho (de 0,81 para 0,92 de AUC). Passar de 1 para 3
+  repetições muda pouco.
+- O esqueleto supera a imagem do YOLO sem ajuste fino (0,81 contra 0,66 sem referência).
+- Com referência, YOLO-pose e MediaPipe empatam (0,95). Sem referência, o MediaPipe é melhor (0,86 contra 0,81).
+- A sequência de quadros supera um único quadro.
+
+## Limitações
+
+- Apenas 5 pessoas, com erros encenados (não são pacientes). A média muda com uma pessoa a mais ou a menos.
+- Cada modelo foi treinado com uma única semente.
+- Os resultados da câmera 3 (a melhor câmera) não são comparáveis aos de 3 câmeras. O YOLO-pose foi rodado só nela
+  e em 1 a cada 4 quadros; diferenças pequenas (da ordem de 0,01) não são conclusivas com uma única semente.
+- A referência pessoal exige repetições corretas da mesma pessoa, câmera e ângulo.
+- Vídeo e esqueleto diferem em até 6,9% no número de quadros em alguns arquivos.
+- A avaliação é offline, sobre vídeos gravados. Não há teste com webcam.
+- LSTM e MLP existem no código, mas não foram avaliados.
+- O YOLO-pose (COCO-17) não tem pés nem mãos, então perde calcanhar e ponta do pé. Na CPU, o YOLO-pose na câmera 3, com 1 a cada 4 quadros, levou cerca de 50 minutos.
+- Não é dispositivo médico.
+
+## Estrutura
+
+```
+rehab26/config.py       constantes (exercícios, câmeras, pontos do MediaPipe)
+rehab26/data.py         CSV, vocabulário de erros, amostras por repetição e câmera, divisões, Dataset
+rehab26/features.py     59 características por quadro
+rehab26/models.py       CNN 1D e LSTM com cabeça de erros nova, e MLP para o quadro de pico
+rehab26/training.py     treino, regressão logística, validação cruzada por pessoa
+rehab26/evaluation.py   métricas e relatório
+rehab26_yolo/           17 pontos COCO, leitura dos vídeos e tabelas de características
+scripts/rehab26_inspect.py      confere colunas, contagens e formato dos dados
+scripts/rehab26_train.py        treino e avaliação (CNN 1D, LSTM, MLP e regressão logística)
+scripts/rehab26_yolo_crops.py   recorta o quadro de pico (escolhido pelo esqueleto) de cada repetição e câmera
+scripts/rehab26_yolo_embed.py   embeddings dos recortes com um YOLO de classificação, sem ajuste fino
+scripts/rehab26_yolo_pose.py    YOLO-pose nos vídeos, esqueleto COCO-17 por vídeo
+scripts/rehab26_yolo_tables.py  tabelas de características (coco-mediapipe, peak-mediapipe, coco-yolo, yolo-embed)
+scripts/rehab26_yolo_eval.py    avaliação com referência pessoal (AUC, detectados, boas intactas, F1, nome certo)
+scripts/rehab26_yolo_rotina.py  roda YOLO-pose, tabelas e avaliações em sequência
+keraal/                 código reaproveitado do pipeline anterior (leitura de keypoints, redes, métricas)
+```
+
+O REHAB26 usa o código do pacote `keraal/`, mas não precisa do `KERAAL_DATA/`, do `manifest.csv`, dos exemplos nem dos
+scripts do KERAAL (`train.py`, `live.py` e outros).
 
 ## Créditos e referências
-- Dados: S. M. Nguyen et al., *A Medical Low-Back Pain Physical Rehabilitation Dataset for Human Body Movement
-  Analysis*, IJCNN 2024 (KERAAL, BSD-2-Clause).
+
+- Dados: REHAB26-ViewAngles, Zenodo, registro 23018128 (CC BY-NC 4.0).
+- Base de código reaproveitada: S. M. Nguyen et al., *A Medical Low-Back Pain Physical Rehabilitation Dataset for
+  Human Body Movement Analysis*, IJCNN 2024 (KERAAL, BSD-2-Clause).
+- Extração de esqueleto: MediaPipe. Modelos YOLO11: Ultralytics (AGPL-3.0).
 - Disciplina: Aprendizado Profundo, UFRN.

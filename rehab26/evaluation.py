@@ -27,6 +27,10 @@ def detection(y, p, thr) -> dict:
         m["bal_acc"] = (m["recall"] + m["specificity"]) / 2
     m["acc"] = float((pred == y).mean()) if len(y) else None
     m["false_alarm_rate"] = None if m["specificity"] is None else 1 - m["specificity"]
+    # precisão e F1 com o limiar de CADA amostra (inc_metrics usa a média dos limiares)
+    tp, fp, fn = int(((pred == 1) & pos).sum()), int(((pred == 1) & neg).sum()), int(((pred == 0) & pos).sum())
+    m["precision"] = tp / (tp + fp) if tp + fp else 0.0
+    m["f1"] = 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0
     return _none_nan(m)
 
 
@@ -101,6 +105,11 @@ def summarize(pred: dict, vocab: list[str]) -> dict:
     for f in sorted(set(pred["fold"])):
         m = np.asarray(pred["fold"]) == f
         out["by_fold"][str(f)] = detection(y[m], p[m], thr[m])
+    # comparação com limiar fixo em 0,5 e AUC médio dos exercícios (nenhum dos dois depende da validação)
+    out["fixed_0.5"] = {"overall": detection(y, p, 0.5),
+                        "by_exercise": {e: detection(y[ex == e], p[ex == e], 0.5) for e in sorted(set(ex))}}
+    aucs = [v["detection"].get("auc") for v in out["by_exercise"].values() if v["detection"].get("auc") is not None]
+    out["auc_mean_by_exercise"] = float(np.mean(aucs)) if aucs else None
     pf, yf, _, ids = fuse_cameras(list(pred["rep_key"]), p, y)
     tf = np.array([np.mean(thr[i]) for i in ids])
     out["fused_cameras"] = detection(yf, pf, tf)
@@ -133,4 +142,16 @@ def format_report(res: dict) -> str:
     L.append("-- por pessoa (teste)")
     for k, v in res["by_person"].items():
         L.append(line(k, v))
+    fx = res.get("fixed_0.5")
+    if fx:
+        L.append("-- com limiar fixo 0,5 (comparação com o limiar escolhido na validação)")
+        L.append(line("geral @0,5", fx["overall"]))
+        for k, v in fx["by_exercise"].items():
+            L.append(line(f"{k} @0,5", v))
+    if res.get("auc_mean_by_exercise") is not None:
+        L.append(f"AUC médio dos exercícios (não depende do limiar): {f(res['auc_mean_by_exercise'])}")
+    cfg = res.get("config", {})
+    L.append(f"modo de limiar: {cfg.get('thr_mode', 'global')}")
+    for fd in cfg.get("folds", []):
+        L.append(f"  fold (teste {fd['test']}): limiar global {fd['thr']:.2f} | por exercício {fd.get('thr_ex') or '-'}")
     return "\n".join(L)

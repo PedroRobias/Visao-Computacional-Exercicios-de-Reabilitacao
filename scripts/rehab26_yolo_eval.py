@@ -100,7 +100,7 @@ def main():
     T = table.load(a.table)
     if a.only_keys_of:
         other = set(table.load(a.only_keys_of)["key"]); m = np.array([k in other for k in T["key"]])
-        T = {k: v[m] if hasattr(v, "__len__") and len(v) == len(m) else v for k, v in T.items()}
+        T = {k: v[m] if getattr(v, "ndim", 0) > 0 and len(v) == len(m) else v for k, v in T.items()}
         print(f"restrito às {m.sum()} amostras que também estão em {a.only_keys_of}")
     print(f"tabela {a.table}: {len(T['x'])} amostras, dimensão {T['x'].shape[1]}, origem: {T['note']}")
     for K in ([0] if a.no_cal else a.K):

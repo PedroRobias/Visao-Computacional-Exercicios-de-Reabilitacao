@@ -27,6 +27,37 @@ def multitask_loss(inc_logit, err_logits, y, err, mask, pw_inc, lam=0.5):
     return l_inc + lam * l_err
 
 
+def thresholds_by_exercise(val, p) -> dict:
+    """Limiar por exercício, escolhido na validação (a pessoa de teste nunca entra aqui).
+
+    Um limiar único é puxado pelo exercício cujas probabilidades ficam mais altas ou mais baixas.
+    Exercício sem as duas classes na validação fica de fora e usa o limiar global."""
+    y = np.array([s.inc for s in val])
+    ex = np.array([s.exercise for s in val])
+    p = np.asarray(p)
+    out = {}
+    for e in EXERCISES:
+        m = ex == e
+        if m.sum() and len(np.unique(y[m])) == 2:
+            out[e] = float(pick_threshold(y[m], p[m]))
+    return out
+
+
+def _thr_vector(samples, info, mode="fixed"):
+    """Limiar de cada amostra.
+
+    'fixed' (padrão): 0,5 para todas. Com as classes equilibradas e a escolha por uma única pessoa de
+    validação, os limiares escolhidos variaram muito entre folds e pioraram o resultado.
+    'exercise': o limiar do exercício, escolhido na validação. 'global': um limiar único da validação."""
+    if mode == "fixed":
+        return np.full(len(samples), 0.5, np.float32)
+    g = float(info["thr"])
+    if mode == "global":
+        return np.full(len(samples), g, np.float32)
+    ex = info.get("thr_ex", {})
+    return np.array([ex.get(s.exercise, g) for s in samples], np.float32)
+
+
 @torch.no_grad()
 def predict(model, samples, mean, std, mode, seq_len, device="cpu", batch=128):
     model.eval()
@@ -86,11 +117,12 @@ def train_net(model_name, train, val, n_err, mode="seq", seq_len=SEQ_LEN, epochs
     if keep_best and best_state is not None:
         model.load_state_dict(best_state)
     model.eval()
-    thr = 0.5
+    thr, thr_ex = 0.5, {}
     if val:
         pv, _ = predict(model, val, mean, std, mode, seq_len, device)
         thr = pick_threshold(np.array([s.inc for s in val]), pv)
-    return model, {"mean": mean, "std": std, "thr": thr, "history": hist, "best_epoch": best_ep}
+        thr_ex = thresholds_by_exercise(val, pv)
+    return model, {"mean": mean, "std": std, "thr": thr, "thr_ex": thr_ex, "history": hist, "best_epoch": best_ep}
 
 
 # ---------------------------------------------------------------- baseline: regressão logística
@@ -176,7 +208,7 @@ def _concat(parts):
 
 
 def run_experiment(samples, vocab, model_name="cnn1d", mode="seq", folds="all", test_person=None, val_person=None,
-                   out_dir=None, device="cpu", args=None, verbose=True, **train_kw):
+                   out_dir=None, device="cpu", args=None, verbose=True, thr_mode="fixed", **train_kw):
     """Treina por pessoa deixada de fora e avalia só em quem não foi visto (nem no treino, nem na validação)."""
     persons = sorted({s.person for s in samples})
     plan = person_folds(persons)
@@ -198,18 +230,20 @@ def run_experiment(samples, vocab, model_name="cnn1d", mode="seq", folds="all", 
         if model_name == "logreg":
             m = LogRegBaseline(vocab, mode).fit(tr, seed=train_kw.get("seed", 0))
             thr = fit_logreg_threshold(m, va) if va else 0.5
+            thr_ex = thresholds_by_exercise(va, m.predict(va)[0]) if va else {}
             p, e = m.predict(te)
-            info, net = {"thr": thr}, m
+            info, net = {"thr": thr, "thr_ex": thr_ex}, m
         else:
             net, info = train_net(model_name, tr, va, len(vocab), mode=mode, device=device, verbose=verbose, **train_kw)
             p, e = predict(net, te, info["mean"], info["std"], mode, train_kw.get("seq_len", SEQ_LEN), device)
-        parts.append(_collect(te, p, e, info["thr"], fi))
+        parts.append(_collect(te, p, e, _thr_vector(te, info, thr_mode), fi))
         fold_info.append({"train": tr_p, "val": va_p, "test": te_p, "thr": float(info["thr"]),
+                          "thr_ex": {k: float(v) for k, v in info.get("thr_ex", {}).items()},
                           "best_epoch": info.get("best_epoch")})
         last = (net, info)
     pred = _concat(parts)
     res = summarize(pred, vocab)
-    res["config"] = {"model": model_name, "mode": mode, "folds": fold_info, "n_error_codes": len(vocab),
+    res["config"] = {"model": model_name, "mode": mode, "folds": fold_info, "thr_mode": thr_mode, "n_error_codes": len(vocab),
                      "args": {k: str(v) for k, v in (args or {}).items()}}
     if out_dir:
         out = Path(out_dir)
@@ -221,7 +255,8 @@ def run_experiment(samples, vocab, model_name="cnn1d", mode="seq", folds="all", 
             net, info = last
             torch.save({"state": net.state_dict(), "model": model_name, "mode": mode, "in_ch": IN_CHANNELS,
                         "n_err": len(vocab), "vocab": vocab, "mean": torch.tensor(info["mean"]), "std": torch.tensor(info["std"]),
-                        "thr": float(info["thr"]), "feature_names": FEATURE_NAMES, "exercises": EXERCISES,
+                        "thr": float(info["thr"]), "thr_ex": {k: float(v) for k, v in info.get("thr_ex", {}).items()},
+                        "feature_names": FEATURE_NAMES, "exercises": EXERCISES,
                         "note": "pesos do ÚLTIMO fold (só para inspeção); a métrica vem de todos os folds"},
                        out / "model_last_fold.pt")
     return res, pred
